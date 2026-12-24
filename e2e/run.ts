@@ -309,7 +309,9 @@ const png =
   'iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAApSURBVChTjcixDQAwCMAw/n+aHmAidfDimdn9QxSiEIUoRCEKUYhC3B7LfMc5jmCnJAAAAABJRU5ErkJggg==';
 const failures: string[] = [];
 async function scenario(name: string, run: () => Promise<void>) {
-  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  // Every other scenario depends on the choice made in the first one.
+  const chosen = name.startsWith('all accounts') || name.includes(process.env.ONLY ?? '');
+  if (!chosen) return;
   try {
     await run();
     console.log(`ok   ${name}`);
@@ -388,6 +390,29 @@ await scenario('X: image, alt text and reply restriction reach every account', a
   }
   const [status] = await onMastodon();
   assert.equal(status.media_attachments[0].description, '青い四角');
+});
+
+await scenario('X: the page is locked for as long as another account is switched in', async () => {
+  await x.evaluate(() => {
+    const account = () => decodeURIComponent(document.cookie).match(/twid=u=(\d+)/)?.[1];
+    const seen = { locked: 0, unlocked: 0 };
+    Object.assign(window, { xSeen: seen });
+    const watch = async () => {
+      const before = account();
+      const { held = [] } = await navigator.locks.query();
+      if (before === '200' && account() === '200')
+        seen[held.some((lock) => lock.mode === 'exclusive') ? 'locked' : 'unlocked']++;
+      setTimeout(watch);
+    };
+    void watch();
+  });
+  await postOnX(`切り替え ${stamp}`);
+  await settled(x, 6);
+  const seen = await x.evaluate(
+    () => (window as unknown as { xSeen: { locked: number; unlocked: number } }).xSeen,
+  );
+  assert.ok(seen.locked + seen.unlocked > 0, 'the switch was observed');
+  assert.equal(seen.unlocked, 0);
 });
 
 await scenario('X: a poll becomes native polls, and text on Bluesky', async () => {
