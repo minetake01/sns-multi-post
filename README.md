@@ -60,11 +60,13 @@ Node.js 22.19以降とpnpmを使います。
 pnpm install
 pnpm build   # .output/chrome-mv3 と .output/firefox-mv3
 pnpm check   # 型とコード規約
-pnpm test    # 変換規則
+pnpm test    # 変換規則と報告の受付
 ```
 
 - Chrome（148以降）: `chrome://extensions` でデベロッパーモードを有効にし、`.output/chrome-mv3` を読み込みます。
 - Firefox（140以降）: `about:debugging` の「一時的なアドオンを読み込む」で `.output/firefox-mv3/manifest.json` を選びます。常用するには `pnpm zip` の成果物にMozillaの署名が必要です。
+
+`main` への反映とプルリクエストのたびに、GitHub Actionsがこれらの検査と実ブラウザでの検証を実行します。ビルドした拡張機能は、実行結果の `extension` からダウンロードできます。
 
 ### 実ブラウザでの検証
 
@@ -101,3 +103,7 @@ pnpm cf d1 query c710d539-6dce-4957-8b4f-cd8ba54ea6d6 --sql "SELECT * FROM repor
 ## 注意
 
 Xの投稿には非公開の仕組みを使っています。X側の変更で動かなくなることや、自動化とみなされてアカウントが制限されることがあります。
+
+## ライセンス
+
+[MIT](LICENSE)

@@ -14,7 +14,7 @@ const compose = (...args: string[]) =>
 // Node has no resolver rules, so requests go to the proxy through curl.
 function post(host: string, path: string, body: object) {
   const output = execFileSync(
-    'curl.exe',
+    'curl',
     ['-sk', '--resolve', `${host}:443:127.0.0.1`, `https://${host}${path}`].concat([
       '-H',
       'content-type: application/json',
