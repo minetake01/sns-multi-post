@@ -83,6 +83,8 @@ docker compose -f e2e/servers/compose.yml down -v
 
 `worker` は、報告を `https://multipost-issue.minetake.net/reports` で受け取り、CloudflareのD1に保存します。操作にはCloudflareの `cf` コマンドを使います。初回は `worker` で `pnpm cf auth login` を実行し、`minetake.net` を持つアカウントを許可します。
 
+`main` ブランチのうち、受付に関わるファイルの変更がGitHubに届くと、Cloudflareが検査とテストを実行し、通ればデータベースの変更と受付を公開します。結果はGitHubのコミットに表示されます。手動で公開する場合は次を実行します。
+
 ```sh
 pnpm --filter multipost-issue run deploy
 ```
