@@ -535,6 +535,13 @@ async function composeOnMisskey(text: string, prepare?: () => Promise<void>) {
   await misskey.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await misskey.keyboard.press('n');
   await misskey.waitForSelector('[data-testid=post-form-text]');
+  // The opening form ignores the pointer until its animation ends.
+  await misskey.waitForFunction(() => {
+    const button = document.querySelector('[data-testid=post-form-submit]');
+    if (!button) return false;
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
   await prepare?.();
   await misskey.type('[data-testid=post-form-text]', text);
   await misskey.click('[data-testid=post-form-submit]');
