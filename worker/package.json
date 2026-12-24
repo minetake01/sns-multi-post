@@ -1,0 +1,16 @@
+{
+  "name": "multipost-issue",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "check": "cf workers types && tsc",
+    "deploy": "cf d1 migrations apply c710d539-6dce-4957-8b4f-cd8ba54ea6d6 && cf deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "cf": "^1.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

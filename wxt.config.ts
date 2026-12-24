@@ -34,7 +34,10 @@ export default defineConfig({
             gecko: {
               id: 'sns-multi-post@minetake',
               strict_min_version: '140.0',
-              data_collection_permissions: { required: ['personalCommunications', 'websiteContent'] },
+              data_collection_permissions: {
+                required: ['personalCommunications', 'websiteContent'],
+                optional: ['technicalAndInteraction'],
+              },
             },
           },
         }

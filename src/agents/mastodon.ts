@@ -1,3 +1,4 @@
+import { Failure } from '../core/fault';
 import type { Account, AccountId, Media, Ref, Thread } from '../core/model';
 import { type Agent, download, NotLoggedIn, request, sleep, thumbnail } from './agent';
 
@@ -67,7 +68,7 @@ export const mastodon: Agent = {
 
   async *publish({ id }: AccountId, thread: Thread): AsyncGenerator<Ref> {
     const current = await session();
-    if (current.id !== id) throw new Error('選択したアカウントからログアウトしています');
+    if (current.id !== id) throw new Failure('not-logged-in', '選択したアカウントからログアウトしています');
     const { headers } = current;
     let parent = thread.replyTo;
     for (const part of thread.parts) {

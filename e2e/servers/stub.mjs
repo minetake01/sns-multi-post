@@ -1,5 +1,5 @@
 // Stands in for X, whose accounts cannot be created for a test, and for Bluesky's AppView, which
-// does not know accounts of a local PDS. The X half enforces what its web client was seen to send.
+// does not know accounts of a local PDS, and for the receiver of failure reports. The X half enforces what its web client was seen to send.
 import { createServer } from 'node:http';
 
 const users = {
@@ -9,6 +9,7 @@ const users = {
 const media = new Map();
 const cards = new Map();
 const posts = [];
+const reports = [];
 const failing = new Set();
 let next = 1000;
 const id = () => String(++next);
@@ -84,7 +85,7 @@ function x(request, url, body, response) {
   const path = url.pathname;
   if (path === '/robots.txt') return response.setHeader('content-type', 'text/plain').end('');
   if (path === '/__login') return response.writeHead(200, { 'set-cookie': cookies('100') }).end('ok');
-  if (path === '/__posts') return json({ posts, active: user });
+  if (path === '/__posts') return json({ posts, reports, active: user });
   if (request.method === 'GET' && request.headers['sec-fetch-dest'] === 'document')
     return response.setHeader('content-type', 'text/html').end(page);
 
@@ -177,6 +178,12 @@ createServer(async (request, response) => {
   if (url.host === 'abs.twimg.com') {
     response.writeHead(200, { 'content-type': 'application/javascript', 'access-control-allow-origin': '*' });
     return response.end(bundle);
+  }
+  if (url.host === 'multipost-issue.minetake.net') {
+    if (request.method === 'POST') reports.push(JSON.parse(Buffer.concat(chunks)));
+    return response
+      .writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' })
+      .end();
   }
   if (!/(^|\.)x\.com$/.test(url.host)) return appview(url, response);
   if (request.headers.origin) {

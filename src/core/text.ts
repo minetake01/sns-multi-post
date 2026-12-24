@@ -1,4 +1,5 @@
 import twitter from 'twitter-text';
+import { Failure } from './fault';
 import type { AccountId, Service } from './model';
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -57,7 +58,8 @@ function findCut(text: string, fits: (chunk: string) => boolean): number {
     else high = middle;
   }
   const limit = boundaries[low - 1];
-  if (limit === undefined) throw new Error('文字数の上限に収まらないURLが含まれています');
+  if (limit === undefined)
+    throw new Failure('text-unsplittable', '文字数の上限に収まらないURLが含まれています');
   for (const pattern of BREAKS) {
     const cut = Array.from(text.slice(0, limit).matchAll(pattern), (m) => m.index + m[0].length)
       .filter((at) => at >= limit / 2 && !urls.some((url) => at > url.start && at < url.end))

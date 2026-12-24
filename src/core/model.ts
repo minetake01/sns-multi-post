@@ -1,3 +1,5 @@
+import { Failure } from './fault';
+
 export type Service = 'x' | 'bluesky' | 'misskey' | 'mastodon';
 
 export interface Limits {
@@ -123,5 +125,5 @@ export function mediaKind(type: string): MediaKind {
   if (type === 'image/gif') return 'gif';
   const kind = type.split('/')[0];
   if (kind === 'image' || kind === 'video' || kind === 'audio') return kind;
-  throw new Error(`この種類のファイルは同時投稿できません（${type || '種類不明'}）`);
+  throw new Failure('media-type', `この種類のファイルは同時投稿できません（${type || '種類不明'}）`);
 }

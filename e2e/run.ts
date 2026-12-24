@@ -24,7 +24,7 @@ function testCopy(): string {
 }
 
 const X_HOSTS = ['x.com', 'api.x.com', 'upload.x.com', 'caps.x.com', 'abs.twimg.com'];
-const LOCAL = ['misskey.test', 'mastodon.test', 'pds.test', ...X_HOSTS];
+const LOCAL = ['multipost-issue.minetake.net', 'misskey.test', 'mastodon.test', 'pds.test', ...X_HOSTS];
 
 async function launch(): Promise<Browser> {
   const extension = testCopy();
@@ -233,7 +233,7 @@ await bluesky.evaluate(
 
 // --- What each server holds -------------------------------------------------------------------
 // biome-ignore-start lint/suspicious/noExplicitAny: server entities
-const onX = (): Promise<{ posts: any[]; active: string }> =>
+const onX = (): Promise<{ posts: any[]; reports: any[]; active: string }> =>
   x.evaluate(async () => (await fetch('/__posts')).json());
 const onMisskey = (index: number): Promise<any[]> =>
   misskey.evaluate(async (i) => {
@@ -302,6 +302,9 @@ const clearDrafts = async () => {
 await clearDrafts();
 
 const stamp = Date.now().toString(36);
+/** The stand-in receiver keeps the reports of earlier runs. */
+const reported = (await onX()).reports.length;
+const newReports = async () => (await onX()).reports.slice(reported);
 const png =
   'iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAApSURBVChTjcixDQAwCMAw/n+aHmAidfDimdn9QxSiEIUoRCEKUYhC3B7LfMc5jmCnJAAAAABJRU5ErkJggg==';
 const failures: string[] = [];
@@ -443,6 +446,41 @@ await scenario('a failed account can be retried', async () => {
   await until('the retry', async () => (await onX()).posts.at(-1).user === '200');
   assert.equal((await onX()).active, '100');
 });
+
+await scenario('nothing is reported without consent', async () => {
+  assert.deepEqual(await newReports(), []);
+});
+
+// Firefox asks for its own data permission in browser UI that a script cannot answer.
+if (target === 'chrome')
+  await scenario('with consent, a failure is reported without the post or the account', async () => {
+    const worker = await browser.waitForTarget((candidate) => candidate.type() === 'service_worker');
+    const popup = await open(new URL('/popup.html', worker.url()).href);
+    await popup.waitForSelector('input[type=checkbox]:not(:checked)');
+    await popup.click('input[type=checkbox]');
+    await popup.waitForSelector('input[type=checkbox]:checked');
+    await wait(500);
+    await popup.screenshot({ path: '.e2e/chrome-popup.png', fullPage: true });
+    await popup.close();
+    await postOnX(`一度失敗 報告 ${stamp}`);
+    await settled(x, 6);
+    const [report, ...others] = await until('the report', async () => {
+      const reports = await newReports();
+      return reports.length > 0 && reports;
+    });
+    console.log('    ', JSON.stringify(report));
+    assert.deepEqual(others, []);
+    const { version, browserVersion, frames, ...rest } = report;
+    assert.deepEqual(rest, {
+      browser: 'chrome',
+      source: 'x',
+      target: 'x',
+      code: 'rejected',
+      status: 200,
+      error: 'Error',
+    });
+    assert.ok(version && browserVersion && frames.length);
+  });
 
 await scenario('X: a scheduled post is handed to services that can hold it', async () => {
   const at = Math.floor(Date.now() / 1000) + 3600;

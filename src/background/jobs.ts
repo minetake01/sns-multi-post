@@ -1,7 +1,9 @@
 import { browser } from '#imports';
+import { diagnose, Failure, type Fault } from '../core/fault';
 import type { ProgressRow, PublishResult } from '../core/messages';
 import {
   type Account,
+  type AccountId,
   accountKey,
   type LinkedPost,
   type Outcome,
@@ -9,6 +11,7 @@ import {
   type Ref,
 } from '../core/model';
 import { plan } from '../core/plan';
+import { reportFailure } from './reports';
 import { allJobs, deleteJob, findGroup, getJob, type Job, link, pruneJobs, putJob } from './store';
 import { ask, withTab } from './tabs';
 
@@ -29,6 +32,14 @@ function enqueue<T>(key: string, work: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Nothing has handled an error that gets here; the caller shows it to the user. */
+function perform(source: AccountId, target: Account, work: () => Promise<void>): Promise<void> {
+  return enqueue(accountKey(target), work).catch((error) => {
+    reportFailure(diagnose(error).diagnosis, source.service, target.service);
+    throw error;
+  });
+}
+
 async function show(row: ProgressRow) {
   const tab = origins.get(row.batch);
   // The page may be gone; the popup keeps the history.
@@ -44,13 +55,18 @@ async function settle(job: Job, state: Outcome) {
   await show({ batch: job.batch, job: job.id, account: job.target, state });
 }
 
+function fail(job: Job, { message, diagnosis }: Fault) {
+  reportFailure(diagnosis, job.source.service, job.target.service);
+  return settle(job, { status: 'failed', message, done: job.done });
+}
+
 export async function submit(publication: Publication, targets: Account[], tab?: number) {
   const batch = crypto.randomUUID();
   if (tab !== undefined) origins.set(batch, tab);
   await Promise.all(
-    targets.map((target) => {
-      return enqueue(accountKey(target), () => start(crypto.randomUUID(), batch, publication, target));
-    }),
+    targets.map((target) =>
+      perform(publication.author, target, () => start(crypto.randomUUID(), batch, publication, target)),
+    ),
   );
   origins.delete(batch);
   await pruneJobs();
@@ -71,7 +87,9 @@ async function start(id: string, batch: string, publication: Publication, target
   try {
     planned = plan(publication, target, (source) => copies.get(source), Date.now());
   } catch (error) {
-    return report({ status: 'failed', message: (error as Error).message, done: [] });
+    const { message, diagnosis } = diagnose(error);
+    reportFailure(diagnosis, publication.author.service, target.service);
+    return report({ status: 'failed', message, done: [] });
   }
   if (planned.kind === 'skip') return report({ status: 'skipped', reason: planned.reason });
   const job: Job = {
@@ -111,7 +129,7 @@ async function run(job: Job) {
   };
   // The browser stops an idle worker even while it waits for a long upload.
   const alive = setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
-  let error: string | undefined;
+  let fault: Fault | undefined;
   try {
     const { target } = job;
     const result: PublishResult = await withTab(
@@ -125,13 +143,13 @@ async function run(job: Job) {
         }),
     );
     job.done.push(...result.refs);
-    error = result.error;
+    fault = result.fault;
   } catch (reason) {
-    error = (reason as Error).message;
+    fault = diagnose(reason);
   } finally {
     clearInterval(alive);
   }
-  if (error !== undefined) return settle(job, { status: 'failed', message: error, done: job.done });
+  if (fault) return fail(job, fault);
   if (thread.scheduledAt !== undefined)
     return settle(job, { status: 'scheduled', local: false, notices: job.notices });
   await linkCopies(job);
@@ -159,7 +177,7 @@ export async function retry(id: string, tab?: number) {
   if (!job || typeof job.state !== 'object' || job.state.status !== 'failed') return;
   if (tab !== undefined) origins.set(job.batch, tab);
   if (job.thread.scheduledAt !== undefined && job.thread.scheduledAt <= Date.now()) job.delivery = 'local';
-  await enqueue(accountKey(job.target), () => run(job));
+  await perform(job.source, job.target, () => run(job));
 }
 
 export async function cancel(id: string) {
@@ -172,23 +190,23 @@ export async function onAlarm(name: string) {
   const job = await getJob(name.slice(ALARM.length));
   if (!job || typeof job.state !== 'object' || job.state.status !== 'scheduled') return;
   if (Date.now() - (job.thread.scheduledAt ?? 0) > LATE)
-    return settle(job, {
-      status: 'failed',
-      message: '予約した時刻にブラウザが起動していませんでした',
-      done: [],
-    });
-  await enqueue(accountKey(job.target), () => run(job));
+    return fail(job, diagnose(new Failure('late', '予約した時刻にブラウザが起動していませんでした')));
+  await perform(job.source, job.target, () => run(job));
 }
 
 /** Runs whenever the worker starts; nothing from an earlier worker can still be running. */
 export async function recover() {
   for (const job of await allJobs()) {
     if (job.state === 'running' || job.state === 'waiting')
-      await settle(job, {
-        status: 'failed',
-        message: '投稿中に中断されました。投稿済みでないか確認してから再試行してください',
-        done: job.done,
-      });
+      await fail(
+        job,
+        diagnose(
+          new Failure(
+            'interrupted',
+            '投稿中に中断されました。投稿済みでないか確認してから再試行してください',
+          ),
+        ),
+      );
     // Firefox forgets alarms when it closes.
     else if (job.state.status === 'scheduled' && job.state.local)
       await browser.alarms.create(ALARM + job.id, { when: job.thread.scheduledAt ?? 0 });

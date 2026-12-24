@@ -1,5 +1,7 @@
 node_modules
 .output
+.cloudflare
+.dev.vars
 .wxt
 .e2e
 *.log

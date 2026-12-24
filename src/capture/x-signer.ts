@@ -1,3 +1,5 @@
+import { Failure } from '../core/fault';
+
 type Sign = (host: string, path: string, method: string) => Promise<string>;
 
 /** Borrows the page's own request signer, which X requires on writes. */
@@ -41,13 +43,14 @@ export async function findSigner(): Promise<Sign> {
       if (sign) return sign as Sign;
     }
   }
-  throw new Error('Xの画面の仕組みが変わったため、投稿に必要な署名を作れません');
+  throw new Failure('signer-missing', 'Xの画面の仕組みが変わったため、投稿に必要な署名を作れません');
 }
 
 export async function sign(path: string, method: string): Promise<string> {
   const signature = await (await findSigner())('x.com', path, method);
   // X encodes a generator failure as base64 "e:<message>".
   const decoded = signature.length % 4 ? '' : atob(signature);
-  if (!signature || decoded.startsWith('e:')) throw new Error(`Xの署名を作れませんでした ${decoded}`.trim());
+  if (!signature || decoded.startsWith('e:'))
+    throw new Failure('signer-failed', `Xの署名を作れませんでした ${decoded}`.trim());
   return signature;
 }

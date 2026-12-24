@@ -1,3 +1,4 @@
+import { Failure, reasonOf } from '../core/fault';
 import type { CapturedMedia } from '../core/messages';
 import { type Account, type AccountId, type Media, mediaKind, type Ref, type Thread } from '../core/model';
 
@@ -9,25 +10,30 @@ export interface Agent {
   resolveMedia(media: CapturedMedia, author: AccountId): Promise<Media>;
 }
 
-export class NotLoggedIn extends Error {
+export class NotLoggedIn extends Failure {
   constructor() {
-    super('ログインしていません');
+    super('not-logged-in', 'ログインしていません');
   }
 }
 
 export async function request(url: string | URL, init?: RequestInit): Promise<Response> {
   const response = await fetch(url, init);
-  if (!response.ok) throw new Error(`${describe(await response.text())}（${response.status}）`);
+  if (!response.ok) {
+    const { message, reason } = describe(await response.text());
+    const { status } = response;
+    throw new Failure('rejected', `${message}（${status}）`, { status, reason });
+  }
   return response;
 }
 
-function describe(body: string): string {
+function describe(body: string): { message: string; reason?: string } {
   try {
     const data = JSON.parse(body);
     const error = data.errors?.[0] ?? data.error;
-    return error?.message ?? data.message ?? (typeof error === 'string' ? error : body.slice(0, 200));
+    const text = typeof error === 'string' ? error : body.slice(0, 200);
+    return { message: error?.message ?? data.message ?? text, reason: reasonOf(data) };
   } catch {
-    return 'サーバーがエラーを返しました';
+    return { message: 'サーバーがエラーを返しました' };
   }
 }
 
@@ -70,7 +76,7 @@ export async function fitImage(source: Blob, maxBytes: number, maxSide: number):
     const height = Math.round(bitmap.height * scale);
     const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('画像を変換できませんでした');
+    if (!context) throw new Failure('media-conversion', '画像を変換できませんでした');
     context.fillStyle = '#fff';
     context.fillRect(0, 0, width, height);
     context.drawImage(bitmap, 0, 0, width, height);

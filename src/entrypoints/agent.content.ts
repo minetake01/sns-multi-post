@@ -2,6 +2,7 @@ import { mount, unmount } from 'svelte';
 import { browser } from '#imports';
 import { activeAccount, agents } from '../agents';
 import { restoreAccount } from '../agents/x';
+import { diagnose, type Fault, messageOf } from '../core/fault';
 import {
   type AgentRequest,
   type BackgroundRequest,
@@ -17,8 +18,6 @@ import { followComposers } from '../ui/composers';
 import Picker from '../ui/Picker.svelte';
 import Progress from '../ui/Progress.svelte';
 import { PickerState, ProgressState } from '../ui/state.svelte';
-
-const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 async function background(message: BackgroundRequest) {
   const reply = await browser.runtime.sendMessage(message);
@@ -37,7 +36,7 @@ export default defineContentScript({
       if (!service) return { error: '対応していないサーバーです' };
       return agents[service].accounts().then(
         (list) => ({ accounts: list }),
-        (error) => ({ error: text(error) }),
+        (error) => ({ error: messageOf(error) }),
       );
     };
 
@@ -56,13 +55,13 @@ export default defineContentScript({
               refs.push(ref);
             return { refs } satisfies PublishResult;
           } catch (error) {
-            return { refs, error: text(error) } satisfies PublishResult;
+            return { refs, fault: diagnose(error) } satisfies PublishResult;
           }
         }
       }
     };
     browser.runtime.onMessage.addListener((message: AgentRequest, _sender, respond) => {
-      handle(message).then(respond, (error) => respond({ error: text(error) }));
+      handle(message).then(respond, (error) => respond({ error: messageOf(error) }));
       return true;
     });
 
@@ -103,7 +102,11 @@ export default defineContentScript({
         retry: (job: string) => void background({ type: 'retry', job }).catch(report),
       },
     });
-    const report = (error: unknown) => void progress.errors.push(text(error));
+    const report = (error: unknown) => void progress.errors.push(messageOf(error));
+    const captureFailed = ({ message, diagnosis }: Fault) => {
+      progress.errors.push(message);
+      void background({ type: 'capture-failed', service, diagnosis });
+    };
 
     const targetsFor = async (author?: string) => {
       const own = activeAccount(service);
@@ -130,10 +133,10 @@ export default defineContentScript({
       if (source !== window || data?.channel !== CHANNEL) return;
       if (data.type === 'published') {
         const { publication } = data;
-        queue = queue.then(() => publish(publication)).catch(report);
+        queue = queue.then(() => publish(publication)).catch((error) => captureFailed(diagnose(error)));
       } else if (data.type === 'capture-failed') {
-        const { message } = data;
-        void targetsFor().then((targets) => targets.length && report(message));
+        const { fault } = data;
+        void targetsFor().then((targets) => targets.length && captureFailed(fault));
       }
     });
   },

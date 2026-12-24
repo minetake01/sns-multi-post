@@ -1,6 +1,7 @@
 import { browser } from '#imports';
 import { addServer, discover, registerScripts, removeServer, saveStatus } from '../background/hosts';
 import { cancel, onAlarm, recover, retry, submit } from '../background/jobs';
+import { reportFailure } from '../background/reports';
 import type { BackgroundRequest } from '../core/messages';
 import { accountKey } from '../core/model';
 import { hostStatuses } from '../core/settings';
@@ -25,6 +26,8 @@ export default defineBackground(() => {
         const targets = accounts.filter((account) => message.targets.includes(accountKey(account)));
         return submit(message.publication, targets, tab);
       }
+      case 'capture-failed':
+        return reportFailure(message.diagnosis, message.service);
       case 'retry':
         return retry(message.job, tab);
       case 'cancel':

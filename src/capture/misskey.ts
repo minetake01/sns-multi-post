@@ -1,3 +1,4 @@
+import { Failure } from '../core/fault';
 import type { Captured } from '../core/messages';
 import type { Poll, Visibility } from '../core/model';
 import { type Call, readJson, type Tap } from './network';
@@ -28,7 +29,7 @@ export function misskeyTaps(emit: (publication: Captured) => void): Tap[] {
       note?.userId ??
       (result?.createdDraft ?? result?.updatedDraft)?.userId ??
       (current?.token === request.i ? current?.id : undefined);
-    if (!id) throw new Error('どのアカウントの投稿か判別できませんでした');
+    if (!id) throw new Failure('author-unknown', 'どのアカウントの投稿か判別できませんでした');
     emit({
       author: { service: 'misskey', host, id },
       items: [

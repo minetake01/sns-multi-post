@@ -11,6 +11,6 @@ mastodon.test {
 pds.test {
 	reverse_proxy pds:3000
 }
-x.com, api.x.com, upload.x.com, caps.x.com, abs.twimg.com {
+x.com, api.x.com, upload.x.com, caps.x.com, abs.twimg.com, multipost-issue.minetake.net {
 	reverse_proxy stub:3000
 }

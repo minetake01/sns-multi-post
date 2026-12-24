@@ -1,6 +1,7 @@
 <script lang="ts">
 import { browser } from '#imports';
 import { allJobs, type Job } from '../../background/store';
+import { allowReporting, reportingAllowed, stopReporting } from '../../core/consent';
 import type { BackgroundRequest } from '../../core/messages';
 import { accountKey, SERVICE_NAMES } from '../../core/model';
 import { servers } from '../../core/settings';
@@ -14,6 +15,7 @@ let added = $state<string[]>([]);
 let address = $state('');
 let message = $state('');
 let searching = $state(false);
+let reporting = $state(false);
 
 const BUILT_IN = ['x.com', 'bsky.app', 'misskey.io', 'mastodon.social'];
 let hosts = $derived([
@@ -59,7 +61,13 @@ function add(event: SubmitEvent) {
 const remove = (host: string) => send({ type: 'remove-server', host });
 const allow = (host: string) => browser.permissions.request({ origins: [`https://${host}/*`] });
 
+async function toggleReporting() {
+  await (reporting ? allowReporting() : stopReporting());
+  reporting = await reportingAllowed();
+}
+
 async function load() {
+  reporting = await reportingAllowed();
   await picker.load();
   added = (await servers.getValue()).map(({ host }) => host).filter((host) => !BUILT_IN.includes(host));
   servers.watch((value) => {
@@ -122,6 +130,17 @@ const loading = load();
         {/each}
       </section>
     {/if}
+
+    <section>
+      <h2>不具合の報告</h2>
+      <label>
+        <input type="checkbox" bind:checked={reporting} onchange={toggleReporting} />
+        同時投稿に失敗したとき、開発者に自動で報告する
+      </label>
+      <div class="sub">
+        送るのは、投稿元と投稿先のSNSの種類、エラーの種類と番号、拡張機能内の発生箇所、拡張機能とブラウザのバージョンだけです。投稿の内容、アカウント、サーバー名は送りません。
+      </div>
+    </section>
 
     {#if history.length}
       <section>
@@ -188,7 +207,13 @@ const loading = load();
     gap: 8px;
     padding-top: 8px;
   }
-  input {
+  label {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    cursor: pointer;
+  }
+  form input {
     flex: 1;
     min-width: 0;
     padding: 4px 8px;

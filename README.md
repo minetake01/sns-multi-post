@@ -37,6 +37,21 @@ misskey.ioとmastodon.social以外のサーバーは、ツールバーのアイ�
 - 他人への返信は同時投稿しません。同時投稿した自分の投稿への返信は、各SNSの対応する投稿につながります。
 - 文字数や添付数の上限を超える場合は、連投に分けます。
 
+## 不具合の報告
+
+ツールバーのアイコンから開く画面で「不具合の報告」を有効にした場合だけ、同時投稿に失敗したときに報告を送ります。初期状態は無効です。Firefoxでは、有効にするときにブラウザの確認も出ます。
+
+| 送るもの | 例 |
+| --- | --- |
+| 投稿元と投稿先のSNSの種類 | X、Misskey |
+| 失敗の種類、SNSが返した番号と機械用コード | 拒否、403、`RATE_LIMIT_EXCEEDED` |
+| エラーの型と、拡張機能内の発生箇所 | `TypeError`、`agent:12:345` |
+| 拡張機能とブラウザのバージョン | 0.1.0、Chrome 148 |
+
+投稿の内容、アカウント、サーバー名、URL、エラーの文章は送りません。受付側も、決められた項目と形式以外を含む報告を拒否します。受信時刻は1時間単位で保存します。
+
+偽の報告を減らすため、受付は拡張機能以外のWebサイトからの送信を拒否し、同じIPアドレス（IPv6は/64単位）からの報告を、失敗したSNSの種類ごとに毎時1件までにします。IPアドレスそのものは保存しません。制限には、秘密の鍵で変換して元に戻せなくした値を使い、報告とは結び付けずに保存して、その時間が過ぎたら消します。
+
 ## 開発
 
 Node.js 22以降とpnpmを使います。
@@ -62,6 +77,23 @@ pnpm build
 node e2e/run.ts chrome
 FIREFOX=/path/to/firefox node e2e/run.ts firefox
 docker compose -f e2e/servers/compose.yml down -v
+```
+
+### 報告の受付
+
+`worker` は、報告を `https://multipost-issue.minetake.net/reports` で受け取り、CloudflareのD1に保存します。操作にはCloudflareの `cf` コマンドを使います。初回は `worker` で `pnpm cf auth login` を実行し、`minetake.net` を持つアカウントを許可します。
+
+```sh
+pnpm --filter multipost-issue run deploy
+```
+
+IPアドレスの変換に使う鍵は `SENDER_KEY` という名前でCloudflareに登録します。値は十分に長い乱数なら何でもよく、変えても保存済みの報告に影響しません。手元で `pnpm cf dev` を使うときは、`worker/.dev.vars` に `SENDER_KEY=適当な値` と書きます。
+
+保存した報告は、同じアカウントの権限で直接読み出します。`id` は増え続けるので、前回読んだ最後の値より後だけを取得できます。
+
+```sh
+cd worker
+pnpm cf d1 query c710d539-6dce-4957-8b4f-cd8ba54ea6d6 --sql "SELECT * FROM reports WHERE id > 0 ORDER BY id"
 ```
 
 ## 注意

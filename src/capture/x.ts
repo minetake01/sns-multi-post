@@ -1,3 +1,4 @@
+import { Failure } from '../core/fault';
 import type { Captured, CapturedMedia } from '../core/messages';
 import type { Poll, Replier, Sensitivity } from '../core/model';
 import { type Call, readJson, readText, type Tap } from './network';
@@ -31,7 +32,7 @@ export function xTaps(author: () => string, emit: (publication: Captured) => voi
   const media = (ids: string[]): CapturedMedia[] =>
     ids.map((id) => {
       const upload = uploads.get(id);
-      if (!upload) throw new Error('添付ファイルの内容を読み取れませんでした');
+      if (!upload) throw new Failure('media-unread', '添付ファイルの内容を読み取れませんでした');
       const segments = [...upload.segments].sort(([a], [b]) => a - b).map(([, blob]) => blob);
       return {
         blob: segments.length ? new Blob(segments, { type: upload.type }) : undefined,

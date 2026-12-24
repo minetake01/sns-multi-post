@@ -1,3 +1,4 @@
+import type { Diagnosis, Fault } from './fault';
 import type { Account, AccountId, Media, Outcome, Publication, Ref, Service, Thread } from './model';
 
 /** An attachment as seen in the page: its bytes when they were uploaded there, or where to get them. */
@@ -23,16 +24,17 @@ export const CHANNEL = 'sns-multi-post';
 
 export type PageMessage =
   | { channel: typeof CHANNEL; type: 'published'; publication: Captured }
-  | { channel: typeof CHANNEL; type: 'capture-failed'; message: string }
+  | { channel: typeof CHANNEL; type: 'capture-failed'; fault: Fault }
   | { channel: typeof CHANNEL; type: 'sign'; id: string; path: string; method: string }
-  | { channel: typeof CHANNEL; type: 'signed'; id: string; signature?: string; error?: string };
+  | { channel: typeof CHANNEL; type: 'signed'; id: string; signature: string }
+  | { channel: typeof CHANNEL; type: 'signed'; id: string; fault: Fault };
 
 /** Held shared by the page's own X requests and exclusively while another account is switched in. */
 export const X_SESSION_LOCK = 'sns-multi-post:x-session';
 
 export interface PublishResult {
   refs: Ref[];
-  error?: string;
+  fault?: Fault;
 }
 
 export type AgentRequest =
@@ -56,5 +58,6 @@ export type BackgroundRequest =
   | { type: 'add-server'; host: string }
   | { type: 'remove-server'; host: string }
   | { type: 'publish'; publication: Publication; targets: string[] }
+  | { type: 'capture-failed'; service: Service; diagnosis: Diagnosis }
   | { type: 'retry'; job: string }
   | { type: 'cancel'; job: string };

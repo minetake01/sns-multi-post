@@ -1,3 +1,4 @@
+import { Failure, reasonOf } from '../core/fault';
 import { CHANNEL, type PageMessage, X_SESSION_LOCK, type XOperation } from '../core/messages';
 import type { Account, AccountId, Media, Part, Poll, Ref, ReplyPolicy, Thread } from '../core/model';
 import { type Agent, download, fitImage, NotLoggedIn, request, sleep, thumbnail, videoSize } from './agent';
@@ -52,16 +53,19 @@ const form = (values: Record<string, string>) => ({
 function sign(path: string): Promise<string> {
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => finish(undefined, 'Xの画面から署名を受け取れませんでした'), 15_000);
-    const finish = (signature?: string, error?: string) => {
+    const finish = () => {
       clearTimeout(timer);
       window.removeEventListener('message', listen);
-      if (signature) resolve(signature);
-      else reject(new Error(error));
     };
+    const timer = setTimeout(() => {
+      finish();
+      reject(new Failure('signer-timeout', 'Xの画面から署名を受け取れませんでした'));
+    }, 15_000);
     const listen = ({ data }: MessageEvent<PageMessage>) => {
-      if (data?.channel === CHANNEL && data.type === 'signed' && data.id === id)
-        finish(data.signature, data.error);
+      if (data?.channel !== CHANNEL || data.type !== 'signed' || data.id !== id) return;
+      finish();
+      if ('signature' in data) resolve(data.signature);
+      else reject(new Failure(data.fault.diagnosis.code, data.fault.message, data.fault.diagnosis));
     };
     window.addEventListener('message', listen);
     const message: PageMessage = { channel: CHANNEL, type: 'sign', id, path, method: 'POST' };
@@ -100,8 +104,16 @@ async function mutate(operation: XOperation, variables: object): Promise<any> {
       variables: { ...Object.fromEntries(operation.flags.map((flag) => [flag, false])), ...variables },
     }),
   });
-  const { data, errors } = await response.json();
-  return { data, error: errors?.[0]?.message };
+  const answer = await response.json();
+  return {
+    data: answer.data,
+    // X reports a refused post with status 200.
+    refusal: (fallback: string) =>
+      new Failure('rejected', answer.errors?.[0]?.message ?? fallback, {
+        status: response.status,
+        reason: reasonOf(answer),
+      }),
+  };
 }
 
 async function upload(media: Media): Promise<string> {
@@ -130,7 +142,10 @@ async function upload(media: Media): Promise<string> {
   ).json();
   while (info && info.state !== 'succeeded') {
     if (info.state === 'failed')
-      throw new Error(`Xがファイルを処理できませんでした ${info.error?.message ?? ''}`.trim());
+      throw new Failure(
+        'media-processing',
+        `Xがファイルを処理できませんでした ${info.error?.message ?? ''}`.trim(),
+      );
     await sleep((info.check_after_secs ?? 1) * 1000);
     ({ processing_info: info } = await (await call(command({ command: 'STATUS', media_id: id }))).json());
   }
@@ -159,13 +174,13 @@ async function createPoll(poll: Poll): Promise<string> {
   const result = await (
     await call('https://caps.x.com/v2/cards/create.json', form({ card_data: JSON.stringify(card) }))
   ).json();
-  if (!result.card_uri) throw new Error('Xの投票を作れませんでした');
+  if (!result.card_uri) throw new Failure('poll', 'Xの投票を作れませんでした');
   return result.card_uri;
 }
 
 async function switchTo(id: string) {
   await call(`${API}/account/multi/switch.json`, form({ user_id: id }));
-  if (viewer() !== id) throw new Error('Xのアカウントを切り替えられませんでした');
+  if (viewer() !== id) throw new Failure('account-switch', 'Xのアカウントを切り替えられませんでした');
 }
 
 /** Remembers the user's account while another one is switched in, in case the tab closes meanwhile. */
@@ -235,7 +250,7 @@ async function* post(id: string, thread: Thread): AsyncGenerator<Ref> {
       });
     }
     const [first, ...rest] = requests;
-    const { data, error } = await mutate(await current(SCHEDULE), {
+    const { data, refusal } = await mutate(await current(SCHEDULE), {
       execute_at: Math.floor(thread.scheduledAt / 1000),
       post_tweet_request: {
         ...first,
@@ -249,7 +264,7 @@ async function* post(id: string, thread: Thread): AsyncGenerator<Ref> {
           : {}),
       },
     });
-    if (!data?.scheduledtweet_v2_insert?.rest_id) throw new Error(error ?? 'Xが予約を受け付けませんでした');
+    if (!data?.scheduledtweet_v2_insert?.rest_id) throw refusal('Xが予約を受け付けませんでした');
     return;
   }
   const operation = await current(CREATE);
@@ -257,8 +272,9 @@ async function* post(id: string, thread: Thread): AsyncGenerator<Ref> {
   for (const [index, part] of thread.parts.entries()) {
     const ids = await uploadAll(part.media);
     const card = part.poll && (await createPoll(part.poll));
-    if (viewer() !== id) throw new Error('投稿中にXのアカウントが切り替わったため、中止しました');
-    const { data, error } = await mutate(operation, {
+    if (viewer() !== id)
+      throw new Failure('account-changed', '投稿中にXのアカウントが切り替わったため、中止しました');
+    const { data, refusal } = await mutate(operation, {
       tweet_text: part.text,
       attachment_url: attachment(part),
       card_uri: card,
@@ -270,7 +286,7 @@ async function* post(id: string, thread: Thread): AsyncGenerator<Ref> {
       conversation_control: parent ? undefined : control(thread.replies),
     });
     const tweet: string | undefined = data?.create_tweet?.tweet_results?.rest_id;
-    if (!tweet) throw new Error(error ?? 'Xが投稿を受け付けませんでした');
+    if (!tweet) throw refusal('Xが投稿を受け付けませんでした');
     yield { id: tweet, url: `https://x.com/i/status/${tweet}` };
     parent = tweet;
   }

@@ -1,4 +1,5 @@
 import { webUrl } from '../capture/bluesky';
+import { Failure } from '../core/fault';
 import type { Account, AccountId, Media, Part, Ref, Replier, Thread } from '../core/model';
 import { findUrls } from '../core/text';
 import { type Agent, download, fitImage, NotLoggedIn, request, sleep, thumbnail, videoSize } from './agent';
@@ -132,7 +133,9 @@ class Client {
     });
     // The service answers 409 with the finished job when it already has this video.
     if (!response.ok && response.status !== 409)
-      throw new Error(`Blueskyに動画を送信できませんでした（${response.status}）`);
+      throw new Failure('media-upload', `Blueskyに動画を送信できませんでした（${response.status}）`, {
+        status: response.status,
+      });
     const uploaded = await response.json();
     const jobId: string = (uploaded.jobStatus ?? uploaded).jobId;
     for (;;) {
@@ -141,7 +144,10 @@ class Client {
       ).json();
       if (jobStatus.blob) return jobStatus.blob;
       if (jobStatus.state === 'JOB_STATE_FAILED')
-        throw new Error(`Blueskyが動画を処理できませんでした ${jobStatus.error ?? ''}`.trim());
+        throw new Failure(
+          'media-processing',
+          `Blueskyが動画を処理できませんでした ${jobStatus.error ?? ''}`.trim(),
+        );
       await sleep(1500);
     }
   }

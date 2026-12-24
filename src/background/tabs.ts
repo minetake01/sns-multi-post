@@ -1,4 +1,5 @@
 import { browser } from '#imports';
+import { Failure } from '../core/fault';
 import type { AgentRequest } from '../core/messages';
 
 const READY_TIMEOUT = 45_000;
@@ -29,11 +30,11 @@ export async function withTab<T>(host: string, need: Need, work: (tab: number) =
 
   const path = need === 'app' ? 'home' : 'robots.txt';
   const { id } = await browser.tabs.create({ url: `https://${host}/${path}`, active: false });
-  if (id === undefined) throw new Error('作業用のタブを開けませんでした');
+  if (id === undefined) throw new Failure('tab-unavailable', '作業用のタブを開けませんでした');
   try {
     const deadline = Date.now() + READY_TIMEOUT;
     while (!(await ready(id, need))) {
-      if (Date.now() > deadline) throw new Error(`${host} を開けませんでした`);
+      if (Date.now() > deadline) throw new Failure('tab-unavailable', `${host} を開けませんでした`);
       await new Promise((resolve) => setTimeout(resolve, 300));
     }
     return await work(id);

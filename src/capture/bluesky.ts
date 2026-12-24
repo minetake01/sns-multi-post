@@ -1,3 +1,4 @@
+import { Failure } from '../core/fault';
 import type { Captured, CapturedItem, CapturedMedia } from '../core/messages';
 import type { Replier, Sensitivity } from '../core/model';
 import { readJson, type Tap } from './network';
@@ -17,7 +18,7 @@ export function webUrl(uri: string): string {
   const [did, collection = '', key] = uri.replace('at://', '').split('/');
   if (collection === 'app.bsky.graph.starterpack') return `https://bsky.app/starter-pack/${did}/${key}`;
   const path = PATHS[collection];
-  if (!path) throw new Error(`Blueskyの未対応の埋め込みです（${collection}）`);
+  if (!path) throw new Failure('embed-unsupported', `Blueskyの未対応の埋め込みです（${collection}）`);
   return `https://bsky.app/profile/${did}/${path}/${key}`;
 }
 
@@ -57,7 +58,7 @@ export function blueskyTaps(emit: (publication: Captured) => void): Tap[] {
     // biome-ignore lint/suspicious/noExplicitAny: atproto JSON
     const one = (ref: any, alt = ''): CapturedMedia => {
       const blob = blobs.get(ref.ref.$link);
-      if (!blob) throw new Error('添付ファイルの内容を読み取れませんでした');
+      if (!blob) throw new Failure('media-unread', '添付ファイルの内容を読み取れませんでした');
       return { blob, alt, sensitive };
     };
     if (embed?.$type === 'app.bsky.embed.video') return [one(embed.video, embed.alt)];
