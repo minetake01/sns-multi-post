@@ -46,13 +46,18 @@ describe('報告に個人情報や投稿内容を含めない', () => {
 });
 
 describe('決められた項目以外は受け付けない', () => {
-  const valid = reportOf(new Failure('poll', 'x'));
+  const page = { state: 'interactive', client: 'none', scripts: 9 } as const;
+  const tab = { temporary: true, place: 'login', loading: true, agent: page } as const;
+  const valid = reportOf(new Failure('tab-unavailable', 'x', { tabs: [tab, { ...tab, agent: 'absent' }] }));
   it.each([
     ['未定義の項目', { text: '本文' }],
     ['自由記述の理由', { reason: '本文 です' }],
     ['サーバー名', { target: 'mastodon.example' }],
     ['ページのアドレス', { frames: ['https://x.com/alice:1:2'] }],
     ['未知の種類', { code: 'alice' }],
+    ['タブのアドレス', { tabs: [{ ...tab, url: 'https://x.com/alice' }] }],
+    ['区分にないタブの場所', { tabs: [{ ...tab, place: '/alice' }] }],
+    ['読み込んだファイルの名前', { tabs: [{ ...tab, agent: { ...page, names: ['alice.js'] } }] }],
   ])('%s', (_, extra) => {
     expect(() => parseReport({ ...valid, ...extra })).toThrow(TypeError);
   });

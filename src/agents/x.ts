@@ -50,35 +50,47 @@ const form = (values: Record<string, string>) => ({
   body: new URLSearchParams(values).toString(),
 });
 
-function sign(path: string): Promise<string> {
+type Answer = Extract<PageMessage, { type: 'signed' | 'inspected' }>;
+type Question = { type: 'sign'; path: string; method: string } | { type: 'inspect' };
+
+/** Undefined when the page's half of the extension does not answer in time. */
+function askPage<T extends Answer['type']>(
+  question: Question,
+  answer: T,
+  timeout: number,
+): Promise<Extract<Answer, { type: T }> | undefined> {
   const id = crypto.randomUUID();
-  return new Promise((resolve, reject) => {
-    const finish = () => {
+  return new Promise((resolve) => {
+    const finish = (data?: Extract<Answer, { type: T }>) => {
       clearTimeout(timer);
       window.removeEventListener('message', listen);
+      resolve(data);
     };
-    const timer = setTimeout(() => {
-      finish();
-      reject(new Failure('signer-timeout', 'Xの画面から署名を受け取れませんでした'));
-    }, 15_000);
+    const timer = setTimeout(() => finish(), timeout);
     const listen = ({ data }: MessageEvent<PageMessage>) => {
-      if (data?.channel !== CHANNEL || data.type !== 'signed' || data.id !== id) return;
-      finish();
-      if ('signature' in data) resolve(data.signature);
-      else reject(new Failure(data.fault.diagnosis.code, data.fault.message, data.fault.diagnosis));
+      if (data?.channel === CHANNEL && data.type === answer && 'id' in data && data.id === id)
+        finish(data as Extract<Answer, { type: T }>);
     };
     window.addEventListener('message', listen);
-    const message: PageMessage = { channel: CHANNEL, type: 'sign', id, path, method: 'POST' };
+    const message: PageMessage = { channel: CHANNEL, id, ...question };
     window.postMessage(message, location.origin);
   });
 }
 
+async function sign(path: string): Promise<string> {
+  const answer = await askPage({ type: 'sign', path, method: 'POST' }, 'signed', 15_000);
+  if (!answer) throw new Failure('signer-timeout', 'Xの画面から署名を受け取れませんでした');
+  if ('signature' in answer) return answer.signature;
+  const { message, diagnosis } = answer.fault;
+  throw new Failure(diagnosis.code, message, diagnosis);
+}
+
+export const inspectPage = () => askPage({ type: 'inspect' }, 'inspected', 2000);
+
 /** Prefers the operation in the client X is serving now over the one known at release. */
 async function current(known: XOperation): Promise<XOperation> {
-  const scripts = performance
-    .getEntriesByType('resource')
-    .map((entry) => entry.name)
-    .filter((name) => /\/x-web\/assets\/[\w-]+\.js$/.test(name));
+  const page = await inspectPage();
+  const scripts = (page?.scripts ?? []).filter((name) => /\/x-web\/assets\/[\w-]+\.js$/.test(name));
   const pattern = new RegExp(
     `params:\\{id:\`([\\w-]+)\`,metadata:\\{\\},name:\`${known.name}\`,operationKind:\`mutation\`,text:null(?:,providedVariables:\\{([^}]*)\\})?`,
   );

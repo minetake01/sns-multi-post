@@ -31,8 +31,8 @@ async function receive(request: Request, env: Env): Promise<Response> {
     env.DB.prepare('INSERT INTO senders (id, hour) VALUES (?, ?) ON CONFLICT DO NOTHING').bind(sender, hour),
     // changes() is 0 when the sender was already there.
     env.DB.prepare(
-      `INSERT INTO reports (received_at, version, browser, browser_version, source, target, code, status, reason, error, frames)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`,
+      `INSERT INTO reports (received_at, version, browser, browser_version, source, target, code, status, reason, error, frames, tabs)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`,
     ).bind(
       hour,
       report.version,
@@ -45,6 +45,7 @@ async function receive(request: Request, env: Env): Promise<Response> {
       report.reason ?? null,
       report.error,
       JSON.stringify(report.frames),
+      report.tabs ? JSON.stringify(report.tabs) : null,
     ),
   ]);
   if (!stored?.meta.changes) return new Response('Already reported this hour', { status: 429 });

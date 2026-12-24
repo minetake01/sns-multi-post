@@ -11,6 +11,8 @@ const cards = new Map();
 const posts = [];
 const reports = [];
 const failing = new Set();
+/** Which web client X serves: 'modern', 'legacy' or 'none'. */
+let client = 'modern';
 let next = 1000;
 const id = () => String(++next);
 
@@ -74,6 +76,27 @@ document.querySelector('button').onclick = () => {
 export { uve as gp };
 `;
 
+// X's previous client: a webpack registry, whose signer module is recognized by its source. Like the
+// real one, it keeps clearing the browser's list of loaded files.
+const legacyBundle = `
+const modules = { 1: (exports) => {
+  const names = ['rweb_client_transaction_id_enabled', 'jf.x.com'];
+  exports.sign = async (host, path, method) => btoa(method.toUpperCase() + path);
+} };
+const load = (id) => { const exports = {}; modules[id](exports); return exports; };
+load.m = modules;
+window.webpackChunk_twitter_responsive_web = { push: ([, , run]) => run(load) };
+setInterval(() => performance.clearResourceTimings(), 50);
+`;
+const clients = {
+  modern: page,
+  legacy: page.replace(
+    /<script.*/,
+    '<script src="https://abs.twimg.com/responsive-web/client-web/main.e2e.js"></script>',
+  ),
+  none: page.replace(/<script.*/, ''),
+};
+
 function x(request, url, body, response) {
   const jar = Object.fromEntries((request.headers.cookie ?? '').split('; ').map((pair) => pair.split('=')));
   const user = decodeURIComponent(jar.twid ?? '').replace('u=', '');
@@ -84,10 +107,17 @@ function x(request, url, body, response) {
   const reject = (message, status = 403) => json({ errors: [{ message }] }, status);
   const path = url.pathname;
   if (path === '/robots.txt') return response.setHeader('content-type', 'text/plain').end('');
-  if (path === '/__login') return response.writeHead(200, { 'set-cookie': cookies('100') }).end('ok');
+  if (path === '/__login') {
+    client = 'modern';
+    return response.writeHead(200, { 'set-cookie': cookies('100') }).end('ok');
+  }
+  if (path === '/__client') {
+    client = url.searchParams.get('serve');
+    return json({});
+  }
   if (path === '/__posts') return json({ posts, reports, active: user });
   if (request.method === 'GET' && request.headers['sec-fetch-dest'] === 'document')
-    return response.setHeader('content-type', 'text/html').end(page);
+    return response.setHeader('content-type', 'text/html').end(clients[client]);
 
   if (!users[user]) return reject('not logged in', 401);
   if (request.headers['x-csrf-token'] !== jar.ct0) return reject('csrf mismatch');
@@ -177,7 +207,7 @@ createServer(async (request, response) => {
   for await (const chunk of request) chunks.push(chunk);
   if (url.host === 'abs.twimg.com') {
     response.writeHead(200, { 'content-type': 'application/javascript', 'access-control-allow-origin': '*' });
-    return response.end(bundle);
+    return response.end(url.pathname.includes('/client-web/') ? legacyBundle : bundle);
   }
   if (url.host === 'multipost-issue.minetake.net') {
     if (request.method === 'POST') reports.push(JSON.parse(Buffer.concat(chunks)));

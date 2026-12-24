@@ -660,6 +660,46 @@ await scenario('X is posted to even when no X tab is open', async () => {
   assert.ok(!(await browser.pages()).some((page) => page.url().startsWith('https://x.com')));
 });
 
+/** Returns a page of X that cannot be posted from. */
+async function serveClient(name: 'legacy' | 'none') {
+  const page = await open('https://x.com/robots.txt');
+  await page.evaluate(async (serve) => void (await fetch(`/__client?serve=${serve}`)), name);
+  return page;
+}
+async function postOnMastodon(text: string) {
+  await mastodon.goto('https://mastodon.test/publish', { waitUntil: 'load' });
+  await mastodon.bringToFront();
+  await until('the picker', () => inPicker(mastodon, 'names'));
+  await mastodon.type('#composer-text', text);
+  await mastodon.click('form:has(#composer-text) button[type=submit]');
+}
+
+await scenario("X's previous client, which clears the browser's list of files, is posted from", async () => {
+  const receiver = await serveClient('legacy');
+  await postOnMastodon(`旧画面 ${stamp}`);
+  const result = await settled(mastodon, 6);
+  assert.ok(
+    result.every((row) => row.includes('投稿しました')),
+    result.join('\n'),
+  );
+  await receiver.close();
+});
+
+// Only Chrome has given consent above.
+if (target === 'chrome')
+  await scenario('an X page that never becomes usable is reported with its state', async () => {
+    const receiver = await serveClient('none');
+    const reports = () => receiver.evaluate(async () => (await (await fetch('/__posts')).json()).reports);
+    const before = (await reports()).length;
+    await postOnMastodon(`開けないX ${stamp}`);
+    const report = await until('the report', async () => (await reports())[before], 90);
+    console.log('    ', JSON.stringify(report));
+    assert.equal(report.code, 'tab-unavailable');
+    const { agent, ...last } = report.tabs.at(-1);
+    assert.deepEqual(last, { temporary: true, place: 'requested', loading: false });
+    assert.deepEqual(agent, { state: 'complete', client: 'none', scripts: 0 });
+  });
+
 await browser.close();
 if (failures.length) {
   console.log(`${failures.length} failed`);

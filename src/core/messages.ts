@@ -1,4 +1,4 @@
-import type { Diagnosis, Fault } from './fault';
+import type { Diagnosis, Fault, XClient } from './fault';
 import type { Account, AccountId, Media, Outcome, Publication, Ref, Service, Thread } from './model';
 
 /** An attachment as seen in the page: its bytes when they were uploaded there, or where to get them. */
@@ -25,6 +25,8 @@ export const CHANNEL = 'sns-multi-post';
 export type PageMessage =
   | { channel: typeof CHANNEL; type: 'published'; publication: Captured }
   | { channel: typeof CHANNEL; type: 'capture-failed'; fault: Fault }
+  | { channel: typeof CHANNEL; type: 'inspect'; id: string }
+  | { channel: typeof CHANNEL; type: 'inspected'; id: string; client: XClient; scripts: string[] }
   | { channel: typeof CHANNEL; type: 'sign'; id: string; path: string; method: string }
   | { channel: typeof CHANNEL; type: 'signed'; id: string; signature: string }
   | { channel: typeof CHANNEL; type: 'signed'; id: string; fault: Fault };

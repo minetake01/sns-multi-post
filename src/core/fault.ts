@@ -22,6 +22,36 @@ export const FAILURE_CODES = [
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 
+/** Which web client X serves in a page; `unanswered` when the page's half of the extension does not say. */
+export const X_CLIENTS = ['modern', 'legacy', 'none', 'unanswered'] as const;
+export type XClient = (typeof X_CLIENTS)[number];
+
+export const PAGE_STATES = ['loading', 'interactive', 'complete'] as const;
+
+/** What the agent sees of the page it runs in. */
+export interface PageView {
+  state: (typeof PAGE_STATES)[number];
+  /** Only on X. */
+  client?: XClient;
+  /** How many scripts X has loaded. */
+  scripts?: number;
+}
+
+export const TAB_PLACES = ['requested', 'root', 'login', 'other', 'elsewhere', 'gone'] as const;
+
+/** Why a tab could not be used. Says what kind of page it showed, never its address. */
+export interface TabView {
+  /** Opened by the extension, rather than found open. */
+  temporary: boolean;
+  place: (typeof TAB_PLACES)[number];
+  /** Whether the browser was still loading the tab. */
+  loading: boolean;
+  /** What the agent answered; `absent` when there is none, `silent` when it did not answer in time. */
+  agent: PageView | 'absent' | 'silent';
+}
+
+export const MAX_TABS = 4;
+
 /** What may leave the browser about an error. Free text never belongs here: it can quote the post. */
 export interface Diagnosis {
   code: FailureCode;
@@ -33,6 +63,8 @@ export interface Diagnosis {
   error: string;
   /** Positions in this extension's scripts, innermost first: `agent:12:345`. */
   frames: string[];
+  /** The tabs that were tried when none could be used, in order. */
+  tabs?: TabView[];
 }
 
 export interface Fault {

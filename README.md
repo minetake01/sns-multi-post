@@ -46,6 +46,7 @@ misskey.ioとmastodon.social以外のサーバーは、ツールバーのアイ�
 | 投稿元と投稿先のSNSの種類 | X、Misskey |
 | 失敗の種類、SNSが返した番号と機械用コード | 拒否、403、`RATE_LIMIT_EXCEEDED` |
 | エラーの型と、拡張機能内の発生箇所 | `TypeError`、`agent:12:345` |
+| 投稿先のタブを使えなかったときの、タブの状態 | 拡張機能が開いたタブか、ホームやログイン画面などの大まかな区分、読み込みの進み具合、Xの画面の新旧、読み込んだスクリプトの数 |
 | 拡張機能とブラウザのバージョン | 0.1.0、Chrome 148 |
 
 投稿の内容、アカウント、サーバー名、URL、エラーの文章は送りません。受付側も、決められた項目と形式以外を含む報告を拒否します。受信時刻は1時間単位で保存します。
@@ -99,6 +100,8 @@ IPアドレスの変換に使う鍵は `SENDER_KEY` という名前でCloudflare
 cd worker
 pnpm cf d1 query c710d539-6dce-4957-8b4f-cd8ba54ea6d6 --sql "SELECT * FROM reports WHERE id > 0 ORDER BY id"
 ```
+
+`code` が `tab-unavailable` の報告では、試したタブの状態が `tabs` に順に入ります。最後の1件は、拡張機能が開いて45秒待ったタブです。
 
 ## 注意
 

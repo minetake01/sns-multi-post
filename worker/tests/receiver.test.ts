@@ -39,7 +39,20 @@ it('拡張機能からの報告を、送信元と結び付けずに保存する'
   expect(JSON.stringify([stored, await rows('senders')])).not.toContain('192.0.2.1');
 });
 
+it('使えなかったタブの状態も保存する', async () => {
+  const tabs = [{ temporary: true, place: 'login', loading: false, agent: 'absent' }];
+  expect((await send({ ...report, code: 'tab-unavailable', tabs })).status).toBe(204);
+  expect(JSON.parse(String((await rows('reports'))[0]?.tabs))).toEqual(tabs);
+});
+
 describe('保存しない報告', () => {
+  it('タブの状態に決められた項目以外を含むもの', async () => {
+    const tabs = [
+      { temporary: true, place: 'login', loading: false, agent: 'absent', url: 'https://x.com/a' },
+    ];
+    expect((await send({ ...report, tabs })).status).toBe(400);
+    expect(await rows('reports')).toEqual([]);
+  });
   it('Webサイトからの送信', async () => {
     expect((await send(report, { origin: 'https://site.example' })).status).toBe(403);
     expect(await rows('reports')).toEqual([]);

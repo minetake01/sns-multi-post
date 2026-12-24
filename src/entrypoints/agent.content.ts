@@ -1,8 +1,8 @@
 import { mount, unmount } from 'svelte';
 import { browser } from '#imports';
 import { activeAccount, agents } from '../agents';
-import { restoreAccount } from '../agents/x';
-import { diagnose, type Fault, messageOf } from '../core/fault';
+import { inspectPage, restoreAccount } from '../agents/x';
+import { diagnose, type Fault, messageOf, type PageView } from '../core/fault';
 import {
   type AgentRequest,
   type BackgroundRequest,
@@ -43,7 +43,7 @@ export default defineContentScript({
     const handle = async (message: AgentRequest): Promise<unknown> => {
       switch (message.type) {
         case 'ping':
-          return { app: appLoaded() };
+          return viewPage();
         case 'accounts':
           return accounts();
         case 'progress':
@@ -142,12 +142,9 @@ export default defineContentScript({
   },
 });
 
-/** Whether X's own scripts, which hold its request signer, are in this page. */
-function appLoaded(): boolean {
-  return (
-    document.readyState === 'complete' &&
-    performance
-      .getEntriesByType('resource')
-      .some(({ name }) => /\/x-web\/assets\/startup-dynamic-|\/client-web\/main\./.test(name))
-  );
+async function viewPage(): Promise<PageView> {
+  const state = document.readyState;
+  if (location.host !== 'x.com') return { state };
+  const page = await inspectPage();
+  return { state, client: page?.client ?? 'unanswered', scripts: page?.scripts.length };
 }

@@ -3,6 +3,7 @@ import { mastodonTaps } from '../capture/mastodon';
 import { misskeyTaps } from '../capture/misskey';
 import { type Gate, type Tap, tapNetwork } from '../capture/network';
 import { xTaps } from '../capture/x';
+import { loadedScripts, recordScripts, servedClient } from '../capture/x-client';
 import { sign } from '../capture/x-signer';
 import { diagnose, Failure } from '../core/fault';
 import { type Captured, CHANNEL, type PageMessage, X_SESSION_LOCK } from '../core/messages';
@@ -30,8 +31,7 @@ export default defineContentScript({
       send({ channel: CHANNEL, type: 'capture-failed', fault: diagnose(error) });
     let taps: Tap[];
     if (location.host === 'x.com') {
-      // X loads more files than the default buffer keeps, and the agent looks its bundles up there.
-      performance.setResourceTimingBufferSize(5000);
+      recordScripts();
       const viewer = () => {
         const id = decodeURIComponent(cookie('twid') ?? '').match(/u=(\d+)/)?.[1];
         if (!id) throw new Failure('author-unknown', 'Xのログイン中アカウントを確認できませんでした');
@@ -39,7 +39,16 @@ export default defineContentScript({
       };
       taps = xTaps(viewer, emit);
       window.addEventListener('message', async ({ source, data }: MessageEvent<PageMessage>) => {
-        if (source !== window || data?.channel !== CHANNEL || data.type !== 'sign') return;
+        if (source !== window || data?.channel !== CHANNEL) return;
+        if (data.type === 'inspect')
+          return send({
+            channel: CHANNEL,
+            type: 'inspected',
+            id: data.id,
+            client: servedClient(),
+            scripts: loadedScripts(),
+          });
+        if (data.type !== 'sign') return;
         const { id, path, method } = data;
         try {
           send({ channel: CHANNEL, type: 'signed', id, signature: await sign(path, method) });

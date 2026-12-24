@@ -1,13 +1,11 @@
 import { Failure } from '../core/fault';
+import { legacyModules, signerScript } from './x-client';
 
 type Sign = (host: string, path: string, method: string) => Promise<string>;
 
 /** Borrows the page's own request signer, which X requires on writes. */
 export async function findSigner(): Promise<Sign> {
-  const modern = performance
-    .getEntriesByType('resource')
-    .map((entry) => entry.name)
-    .find((name) => /\/x-web\/assets\/startup-dynamic-[\w-]+\.js$/.test(name));
+  const modern = signerScript();
   if (modern) {
     const exports: Record<string, unknown> = await import(/* @vite-ignore */ modern);
     for (const value of Object.values(exports)) {
@@ -21,9 +19,7 @@ export async function findSigner(): Promise<Sign> {
         return value as Sign;
     }
   }
-  const chunks = (
-    window as unknown as { webpackChunk_twitter_responsive_web?: { push(chunk: unknown): void } }
-  ).webpackChunk_twitter_responsive_web;
+  const chunks = legacyModules();
   if (chunks) {
     // biome-ignore lint/suspicious/noExplicitAny: webpack runtime
     let load: any;
