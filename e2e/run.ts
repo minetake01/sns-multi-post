@@ -685,6 +685,26 @@ await scenario("X's previous client, which clears the browser's list of files, i
   await receiver.close();
 });
 
+await scenario("the picker is beside the button of X's previous client, and not dimmed with it", async () => {
+  await (await serveClient('legacy')).close();
+  const page = await open('https://x.com/home');
+  await until('the picker', () => inPicker(page, 'names'));
+  const seen = await page.evaluate(() => {
+    const picker = document.querySelector('sns-multi-post');
+    const [icon, button] = [picker, document.querySelector('[data-testid=tweetButton]')].map((element) => {
+      const { left, right, top, height } = element?.getBoundingClientRect() ?? new DOMRect();
+      return { left, right, middle: top + height / 2 };
+    });
+    return { icon, button, dimmed: Boolean(picker?.closest('[style*=opacity]')) };
+  });
+  await page.screenshot({ path: `.e2e/${target}-x-legacy.png` });
+  assert.ok(seen.icon && seen.button);
+  assert.ok(seen.icon.right <= seen.button.left, JSON.stringify(seen));
+  assert.ok(Math.abs(seen.icon.middle - seen.button.middle) < 1, JSON.stringify(seen));
+  assert.equal(seen.dimmed, false);
+  await page.close();
+});
+
 // Only Chrome has given consent above.
 if (target === 'chrome')
   await scenario('an X page that never becomes usable is reported with its state', async () => {

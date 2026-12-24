@@ -90,10 +90,17 @@ setInterval(() => performance.clearResourceTimings(), 50);
 `;
 const clients = {
   modern: page,
-  legacy: page.replace(
-    /<script.*/,
-    '<script src="https://abs.twimg.com/responsive-web/client-web/main.e2e.js"></script>',
-  ),
+  // The button sits alone in a column that is dimmed while nothing can be posted.
+  legacy: `<!doctype html><title>X</title><body style="background:#000;color:#e7e9ea;font-family:sans-serif">
+<div style="margin:80px;width:560px;display:flex;flex-direction:row;align-items:center;justify-content:space-between">
+  <div>toolbar</div>
+  <div style="display:flex;flex-direction:row;align-items:center">
+    <div style="display:flex;flex-direction:column;align-items:stretch;margin-inline-start:12px;opacity:.5">
+      <button data-testid="tweetButton" style="background:#eff3f4;border:0;border-radius:99px;height:36px;padding:0 16px">ポストする</button>
+    </div>
+  </div>
+</div>
+<script src="https://abs.twimg.com/responsive-web/client-web/main.e2e.js"></script>`,
   none: page.replace(/<script.*/, ''),
 };
 

@@ -10,22 +10,34 @@ export const SUBMIT_BUTTONS: Record<Service, string> = {
 
 const TAG = 'sns-multi-post';
 
-/** Keeps one host element in front of every submit button while the page re-renders. */
+/** The button, or the outermost box around it that would stack a neighbor above it instead of beside it. */
+function besideOf(button: Element): Element {
+  let element = button;
+  for (let parent = element.parentElement; parent; parent = element.parentElement) {
+    const { display, flexDirection } = getComputedStyle(parent);
+    if (!display.endsWith('flex') || !flexDirection.startsWith('column')) break;
+    element = parent;
+  }
+  return element;
+}
+
+/** Keeps one host element beside every submit button while the page re-renders. */
 export function followComposers(service: Service, mount: (root: ShadowRoot) => () => void) {
   const mounted = new Map<HTMLElement, () => void>();
   const selector = SUBMIT_BUTTONS[service];
   const sync = () => {
+    const anchors = new Set(Array.from(document.querySelectorAll(selector), besideOf));
     for (const [host, unmount] of mounted)
-      if (!host.isConnected || !host.nextElementSibling?.matches(selector)) {
+      if (!host.isConnected || !host.nextElementSibling || !anchors.has(host.nextElementSibling)) {
         unmount();
         host.remove();
         mounted.delete(host);
       }
-    for (const button of document.querySelectorAll(selector)) {
-      if (button.previousElementSibling?.localName === TAG) continue;
+    for (const anchor of anchors) {
+      if (anchor.previousElementSibling?.localName === TAG) continue;
       const host = document.createElement(TAG);
       host.style.cssText = 'display:inline-flex;align-items:center;flex:none;margin-inline:4px';
-      button.before(host);
+      anchor.before(host);
       mounted.set(host, mount(host.attachShadow({ mode: 'open' })));
     }
   };
