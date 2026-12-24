@@ -1,0 +1,36 @@
+{
+  "name": "sns-multi-post",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox --mv3",
+    "build": "wxt build && wxt build -b firefox --mv3",
+    "zip": "wxt zip && wxt zip -b firefox --mv3",
+    "check": "wxt prepare && svelte-check --tsconfig ./tsconfig.json && biome check .",
+    "test": "vitest run",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "idb": "^8.0.4",
+    "svelte": "^5.63.0",
+    "twitter-text": "^3.1.0"
+  },
+  "devDependencies": {
+    "@atproto/api": "^0.34.3",
+    "@biomejs/biome": "^2.6.12",
+    "@puppeteer/browsers": "^3.3.3",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@types/twitter-text": "^3.1.10",
+    "@wxt-dev/module-svelte": "^2.0.5",
+    "puppeteer-core": "^26.3.0",
+    "simple-icons": "^16.41.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "web-ext": "^10.10.0",
+    "wxt": "^0.21.5"
+  }
+}

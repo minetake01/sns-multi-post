@@ -1,0 +1,59 @@
+name: sns-multi-post-e2e
+services:
+  proxy:
+    image: caddy:2-alpine
+    ports: ["127.0.0.1:443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    networks:
+      default:
+        aliases: [misskey.test, mastodon.test, pds.test]
+  postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_HOST_AUTH_METHOD: trust }
+    volumes: ["./init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+  redis:
+    image: redis:8-alpine
+  misskey:
+    image: misskey/misskey:latest
+    depends_on: [postgres, redis]
+    restart: on-failure
+    volumes: ["./misskey.yml:/misskey/.config/default.yml:ro"]
+  mastodon:
+    image: ghcr.io/mastodon/mastodon:latest
+    depends_on: [postgres, redis]
+    restart: on-failure
+    env_file: mastodon.env
+    command: bash -c "bundle exec rails db:prepare && bundle exec puma -C config/puma.rb"
+  sidekiq:
+    image: ghcr.io/mastodon/mastodon:latest
+    depends_on: [mastodon]
+    restart: on-failure
+    env_file: mastodon.env
+    command: bundle exec sidekiq
+  pds:
+    image: ghcr.io/bluesky-social/pds:latest
+    environment:
+      PDS_HOSTNAME: pds.test
+      PDS_PORT: "3000"
+      PDS_DATA_DIRECTORY: /pds
+      PDS_BLOBSTORE_DISK_LOCATION: /pds/blocks
+      PDS_JWT_SECRET: 0123456789abcdef0123456789abcdef
+      PDS_ADMIN_PASSWORD: admin
+      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: "1111111111111111111111111111111111111111111111111111111111111111"
+      PDS_DID_PLC_URL: http://plc:2582
+      PDS_INVITE_REQUIRED: "false"
+      PDS_DEV_MODE: "true"
+      PDS_BSKY_APP_VIEW_URL: http://stub:3000
+      PDS_BSKY_APP_VIEW_DID: did:web:api.bsky.app
+      LOG_ENABLED: "true"
+    tmpfs: ["/pds"]
+  stub:
+    image: node:24-bookworm
+    working_dir: /app
+    volumes: ["./stub.mjs:/app/stub.mjs:ro"]
+    command: node stub.mjs
+  plc:
+    image: node:24-bookworm
+    working_dir: /app
+    volumes: ["./plc.mjs:/app/plc.mjs:ro"]
+    command: node plc.mjs

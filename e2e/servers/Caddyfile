@@ -1,0 +1,16 @@
+{
+	auto_https disable_redirects
+	local_certs
+}
+misskey.test {
+	reverse_proxy misskey:3000
+}
+mastodon.test {
+	reverse_proxy mastodon:3000
+}
+pds.test {
+	reverse_proxy pds:3000
+}
+x.com, api.x.com, upload.x.com, caps.x.com, abs.twimg.com {
+	reverse_proxy stub:3000
+}
