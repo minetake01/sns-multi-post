@@ -626,7 +626,14 @@ await scenario("Bluesky: the real composer's shortened links are restored", asyn
   await bluesky.waitForSelector('[data-testid=composerPublishBtn]', { timeout: 15_000 });
   await selectAll(bluesky, 6);
   const url = 'https://example.com/a/very/long/path/that/gets/shortened';
-  await bluesky.type('.ProseMirror', `青空 ${stamp} ${url} `);
+  // Typed key by key, a slash can trigger Bluesky's shortcut that moves the focus to its search field.
+  const typed = await bluesky.evaluate((text) => {
+    const editor = document.querySelector<HTMLElement>('.ProseMirror');
+    editor?.focus();
+    document.execCommand('insertText', false, text);
+    return editor?.textContent;
+  }, `青空 ${stamp} ${url} `);
+  assert.equal(typed?.trim(), `青空 ${stamp} ${url}`);
   await wait(1500);
   await bluesky.click('[data-testid=composerPublishBtn]');
   const result = await settled(bluesky, 6);
