@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { networkOf, senderId } from '../worker/sender';
+import { networkOf, senderId } from '../sender';
 
 describe('同じ回線からの報告をまとめて数える', () => {
   it('IPv6は同じ/64なら同じ送信元とみなす', () => {
