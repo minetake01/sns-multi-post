@@ -54,7 +54,7 @@ misskey.ioとmastodon.social以外のサーバーは、ツールバーのアイ�
 
 ## 開発
 
-Node.js 22以降とpnpmを使います。
+Node.js 22.19以降とpnpmを使います。
 
 ```sh
 pnpm install
