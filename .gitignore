@@ -2,6 +2,7 @@ node_modules
 .output
 .cloudflare
 .dev.vars
+.env.submit
 .wxt
 .e2e
 *.log

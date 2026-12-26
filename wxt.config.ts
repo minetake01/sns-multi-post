@@ -42,7 +42,7 @@ export default defineConfig({
           },
         }
       : {
-          minimum_chrome_version: '148',
+          ...(browser === 'opera' ? { minimum_opera_version: '132' } : { minimum_chrome_version: '148' }),
           // Attachments travel between contexts as Blobs, which JSON messaging cannot carry.
           message_serialization: 'structured_clone',
         }),

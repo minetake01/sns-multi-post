@@ -11,8 +11,8 @@
   "scripts": {
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox --mv3",
-    "build": "wxt build && wxt build -b firefox --mv3",
-    "zip": "wxt zip && wxt zip -b firefox --mv3",
+    "build": "wxt build && wxt build -b firefox --mv3 && wxt build -b opera --mv3",
+    "zip": "wxt zip && wxt zip -b firefox --mv3 && wxt zip -b opera --mv3",
     "check": "wxt prepare && svelte-check --tsconfig ./tsconfig.json && pnpm --filter multipost-issue check && biome check .",
     "test": "vitest run && pnpm --filter multipost-issue test",
     "postinstall": "wxt prepare"

@@ -1,0 +1,199 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '認証情報だけ確認し、ストアへは提出しない'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: 公開準備
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      dry_run: ${{ steps.release.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: バージョンと公開方法を確認
+        id: release
+        shell: bash
+        env:
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            dry_run="${DRY_RUN_INPUT:-true}"
+          else
+            dry_run=false
+          fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::タグ $GITHUB_REF_NAME が package.json のバージョン $version と一致しません。v$version を使ってください。"
+            exit 1
+          fi
+          if [[ "$dry_run" != "true" && "$GITHUB_REF_TYPE" != "tag" ]]; then
+            echo "::error::本番公開はバージョンタグから実行してください。事前確認はドライランで行えます。"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+          {
+            echo "### 公開準備"
+            echo
+            echo "- バージョン: \`$version\`"
+            if [[ "$dry_run" == "true" ]]; then
+              echo "- モード: ドライラン（アップロードなし）"
+            else
+              echo "- モード: ストアへ提出"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: 検査
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+
+  artifacts:
+    name: 成果物を確認
+    needs: [prepare, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: release
+      - name: リリースZIPを確認
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd release
+          for target in chrome firefox opera sources; do
+            archive="sns-multi-post-${VERSION}-${target}.zip"
+            if [[ ! -f "$archive" ]]; then
+              echo "::error::リリースZIPが見つかりません: $archive"
+              exit 1
+            fi
+          done
+          for target in chrome firefox opera; do
+            archive="sns-multi-post-${VERSION}-${target}.zip"
+            actual="$(unzip -p "$archive" manifest.json | jq -r .version)"
+            if [[ "$actual" != "$VERSION" ]]; then
+              echo "::error::$archive のバージョンは $actual です。$VERSION を期待していました。"
+              exit 1
+            fi
+          done
+          unzip -p "sns-multi-post-${VERSION}-firefox.zip" manifest.json |
+            jq -e '.browser_specific_settings.gecko.id == "sns-multi-post@minetake"' >/dev/null
+          for file in package.json pnpm-lock.yaml wxt.config.ts; do
+            unzip -Z1 "sns-multi-post-${VERSION}-sources.zip" | grep -Fx "$file" >/dev/null || {
+              echo "::error::FirefoxのソースZIPに $file が入っていません。"
+              exit 1
+            }
+          done
+          echo "バージョン $VERSION のリリースZIPを確認しました。"
+
+  chrome:
+    name: Chrome Web Store
+    needs: [prepare, artifacts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: chrome-web-store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: .output
+      - name: Chrome Web Storeへ提出
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
+          CHROME_API_VERSION: v2
+          CHROME_PUBLISH_TYPE: DEFAULT_PUBLISH
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+        run: pnpm exec wxt submit --chrome-zip ".output/sns-multi-post-${VERSION}-chrome.zip"
+
+  firefox:
+    name: Firefox Add-ons
+    needs: [prepare, artifacts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: firefox-addons
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: .output
+      - name: Firefox Add-onsへ提出
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
+          FIREFOX_CHANNEL: listed
+          FIREFOX_EXTENSION_ID: sns-multi-post@minetake
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+        run: |
+          pnpm exec wxt submit \
+            --firefox-zip ".output/sns-multi-post-${VERSION}-firefox.zip" \
+            --firefox-sources-zip ".output/sns-multi-post-${VERSION}-sources.zip"
+
+  opera:
+    name: Opera Add-ons
+    needs: [prepare, artifacts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: opera-addons
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: .output
+      - name: Opera Add-onsへ提出
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
+          OPERA_PACKAGE_ID: ${{ secrets.OPERA_PACKAGE_ID }}
+          OPERA_SESSION_ID: ${{ secrets.OPERA_SESSION_ID }}
+        run: pnpm exec wxt submit --opera-zip ".output/sns-multi-post-${VERSION}-opera.zip"

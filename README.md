@@ -1,6 +1,6 @@
 # SNS Multi Post
 
-X・Bluesky・Misskey・Mastodonの投稿画面に同時投稿先の選択ボタンを追加する、Chrome / Firefox向けの拡張機能（Manifest V3）です。ブラウザに保存されているログイン状態を使うため、APIキーの発行やアプリ連携は要りません。
+X・Bluesky・Misskey・Mastodonの投稿画面に同時投稿先の選択ボタンを追加する、Chrome / Firefox / Opera向けの拡張機能（Manifest V3）です。ブラウザに保存されているログイン状態を使うため、APIキーの発行やアプリ連携は要りません。
 
 ## 使い方
 
@@ -59,15 +59,18 @@ Node.js 22.19以降とpnpmを使います。
 
 ```sh
 pnpm install
-pnpm build   # .output/chrome-mv3 と .output/firefox-mv3
+pnpm build   # .output/chrome-mv3、firefox-mv3、opera-mv3
 pnpm check   # 型とコード規約
 pnpm test    # 変換規則と報告の受付
 ```
 
 - Chrome（148以降）: `chrome://extensions` でデベロッパーモードを有効にし、`.output/chrome-mv3` を読み込みます。
 - Firefox（140以降）: `about:debugging` の「一時的なアドオンを読み込む」で `.output/firefox-mv3/manifest.json` を選びます。常用するには `pnpm zip` の成果物にMozillaの署名が必要です。
+- Opera（132以降）: `opera://extensions` で開発者モードを有効にし、`.output/opera-mv3` を読み込みます。
 
 `main` への反映とプルリクエストのたびに、GitHub Actionsがこれらの検査と実ブラウザでの検証を実行します。ビルドした拡張機能は、実行結果の `extension` からダウンロードできます。
+
+実ブラウザでの検証はChromeとFirefoxで行い、Operaはビルドとマニフェストを確認します。
 
 ### 実ブラウザでの検証
 
