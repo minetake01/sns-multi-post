@@ -6,7 +6,6 @@ import type { BackgroundRequest } from '../../core/messages';
 import { accountKey, SERVICE_NAMES } from '../../core/model';
 import { servers } from '../../core/settings';
 import Avatar from '../../ui/Avatar.svelte';
-import Outcome from '../../ui/Outcome.svelte';
 import { PickerState } from '../../ui/state.svelte';
 
 const picker = new PickerState();
@@ -23,7 +22,6 @@ let hosts = $derived([
   ...Object.keys(picker.statuses).filter((host) => !picker.hosts.includes(host)),
 ]);
 let scheduled = $derived(jobs.filter((job) => isLocal(job)));
-let history = $derived(jobs.filter((job) => !isLocal(job)).slice(0, 30));
 
 const isLocal = ({ state }: Job) => typeof state === 'object' && state.status === 'scheduled' && state.local;
 
@@ -141,26 +139,6 @@ const loading = load();
         送るのは、投稿元と投稿先のSNSの種類、エラーの種類と番号、拡張機能内の発生箇所、投稿先のタブを使えなかったときの画面の大まかな区分と読み込み状況、拡張機能とブラウザのバージョンだけです。投稿の内容、アカウント、サーバー名は送りません。
       </div>
     </section>
-
-    {#if history.length}
-      <section>
-        <h2>履歴</h2>
-        {#each history as job (job.id)}
-          <div class="job">
-            <div class="sub">{new Date(job.createdAt).toLocaleString('ja-JP')}</div>
-            <div class="excerpt">{job.thread.parts[0]?.text}</div>
-            <Outcome
-              row={{
-                job: job.id,
-                account: job.target,
-                state: job.state === 'waiting' ? 'running' : job.state,
-              }}
-              retry={(id) => send({ type: 'retry', job: id })}
-            />
-          </div>
-        {/each}
-      </section>
-    {/if}
   </main>
 {/await}
 

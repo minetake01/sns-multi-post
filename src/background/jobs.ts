@@ -42,7 +42,7 @@ function perform(source: AccountId, target: Account, work: () => Promise<void>):
 
 async function show(row: ProgressRow) {
   const tab = origins.get(row.batch);
-  // The page may be gone; the popup keeps the history.
+  // The page may be gone; progress is only a notice.
   if (tab !== undefined) await ask(tab, { type: 'progress', row }).catch(() => undefined);
 }
 

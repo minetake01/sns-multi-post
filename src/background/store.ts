@@ -29,7 +29,8 @@ interface Schema extends DBSchema {
   groups: { key: string; value: Group; indexes: { posts: string } };
 }
 
-const HISTORY = 100;
+/** Finished jobs stay long enough for a retry from the page and for a follow-up post to recognise them. */
+const FINISHED_KEPT = 100;
 
 const database = openDB<Schema>('sns-multi-post', 1, {
   upgrade(db) {
@@ -45,7 +46,7 @@ export const allJobs = async () => (await (await database).getAllFromIndex('jobs
 
 export async function pruneJobs() {
   const finished = (await allJobs()).filter((job) => typeof job.state === 'object');
-  for (const job of finished.slice(HISTORY)) await deleteJob(job.id);
+  for (const job of finished.slice(FINISHED_KEPT)) await deleteJob(job.id);
 }
 
 const postKey = ({ service, host }: AccountId, id: string) => `${service}:${host}|${id}`;
